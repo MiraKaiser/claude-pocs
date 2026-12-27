@@ -43,7 +43,8 @@ const SETTINGS = {
          display: flex; gap: 16px; padding: 12px; overflow: hidden; user-select: none; }
   #field { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; }
   canvas { display: block; border-radius: 10px; box-shadow: 0 0 0 3px #3d3874, 0 8px 30px #0008; cursor: pointer; touch-action: none; }
-  #panel { width: 270px; flex: none; display: flex; flex-direction: column; gap: 11px; overflow-y: auto; }
+  #panel { width: 270px; flex: none; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+  #panel > * { flex-shrink: 0; }
   .row { display: flex; justify-content: space-between; align-items: baseline; }
   .big { font-size: 28px; font-weight: 700; color: #7ff0e0; font-variant-numeric: tabular-nums; }
   .soft { color: #aaa3c4; font-size: 14px; }
