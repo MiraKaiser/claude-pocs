@@ -10,21 +10,22 @@
 //  Change a number, save the file, then refresh the browser.
 // =====================================================================
 const SETTINGS = {
-  goal: 800,              // crystals the behemoth must be fed before it wakes
+  goal: 2000,             // crystals the behemoth must be fed before it wakes
   stepsPerTurn: 15,       // how far you can walk each turn
 
   // What a crystal is worth: [just picked, 1 turn later, 2 turns later, full grown]
   // Add another number to make crystals take one turn longer to grow back.
   crystalWorth: [0, 1, 2, 4],
 
-  marmotPrice: 20,
+  // Prices are set so that every helper earns itself back in about 3 turns.
+  marmotPrice: 12,
   marmotReach: 4,         // how many tiles away a marmot can fetch from
 
-  molePrice: 10,
-  moleGives: 1,           // crystals per turn
+  molePrice: 45,
+  moleGives: 15,          // crystals per turn
 
-  siloPrice: 25,
-  siloBonus: 1,           // extra crystals per turn for each mole touching it
+  siloPrice: 60,
+  siloBonus: 5,           // extra crystals per turn for each mole touching it
 
   patches: 15,            // groups of crystals on the field
   crystalsPerPatch: 6,
@@ -38,30 +39,32 @@ const SETTINGS = {
 <style>
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
-  body { background: #14121f; color: #ece8f7; font: 16px/1.4 "Segoe UI", system-ui, sans-serif;
+  body { background: radial-gradient(circle at 40% 40%, #1f1c40, #0f0d22); color: #ece8f7; font: 16px/1.4 "Segoe UI", system-ui, sans-serif;
          display: flex; gap: 16px; padding: 12px; overflow: hidden; user-select: none; }
   #field { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; }
-  canvas { display: block; border-radius: 8px; cursor: pointer; touch-action: none; }
+  canvas { display: block; border-radius: 10px; box-shadow: 0 0 0 3px #3d3874, 0 8px 30px #0008; cursor: pointer; touch-action: none; }
   #panel { width: 270px; flex: none; display: flex; flex-direction: column; gap: 11px; overflow-y: auto; }
   .row { display: flex; justify-content: space-between; align-items: baseline; }
   .big { font-size: 28px; font-weight: 700; color: #7ff0e0; font-variant-numeric: tabular-nums; }
   .soft { color: #aaa3c4; font-size: 14px; }
-  #bar { height: 12px; border-radius: 6px; background: #2c2742; overflow: hidden; margin-top: 4px; }
+  #bar { height: 12px; border-radius: 6px; background: #2d2958; overflow: hidden; margin-top: 4px; }
   #barFill { height: 100%; width: 0; background: #f0a64a; transition: width .4s; }
-  button { font: inherit; color: inherit; border: 2px solid transparent; border-radius: 8px; background: #2c2742; cursor: pointer; padding: 8px 10px; }
-  button:hover:not(:disabled) { background: #3a3357; }
+  button { font: inherit; color: inherit; border: 2px solid transparent; border-radius: 8px; background: #2d2958; cursor: pointer; padding: 8px 10px; }
+  button:hover:not(:disabled) { background: #3d3874; }
   button:focus-visible { outline: 2px solid #fff; }
   button:disabled { opacity: .45; cursor: default; }
   #go { background: #7ff0e0; color: #14121f; font-weight: 700; font-size: 19px; padding: 11px; flex: 1; }
   #go:hover:not(:disabled) { background: #a9f7ec; }
   .helper { width: 100%; text-align: left; display: flex; align-items: center; gap: 10px; }
-  .helper canvas { flex: none; cursor: inherit; }
+  .helper img { flex: none; width: 54px; height: 50px; object-fit: contain; }
+  .price { display: flex; align-items: center; gap: 3px; font-size: 18px; }
+  .price img { width: auto; height: 20px; }
   .helper .job { flex: 1; line-height: 1.25; }
-  .helper.on { border-color: #7ff0e0; background: #3a3357; }
+  .helper.on { border-color: #7ff0e0; background: #3d3874; }
   #helpers { display: flex; flex-direction: column; gap: 7px; }
-  #hint { min-height: 66px; padding: 9px 11px; background: #1e1a2e; border-radius: 8px; font-size: 15px; }
+  #hint { min-height: 66px; padding: 9px 11px; background: #1b183a; border-radius: 8px; font-size: 15px; }
   #end { position: fixed; inset: 0; background: rgba(10,8,18,.45); display: none; align-items: center; justify-content: center; }
-  #end > div { background: #231e36; padding: 28px 36px; border-radius: 12px; text-align: center; max-width: 420px; }
+  #end > div { background: #262250; padding: 28px 36px; border-radius: 12px; text-align: center; max-width: 420px; }
   #end h1 { margin: 0 0 8px; font-size: 26px; }
   #end p { margin: 6px 0; }
   #end button { margin: 14px 5px 0; }
@@ -76,7 +79,7 @@ const SETTINGS = {
     <div class="row"><span>Fed to the behemoth</span><span id="fed"></span></div>
     <div id="bar"><div id="barFill"></div></div>
   </div>
-  <div class="row"><span>Crystals to spend</span><span class="big" id="money"></span></div>
+  <div class="row"><span>Crystals to spend</span><span class="big"><span id="money"></span> <img src="images/gem.webp" alt="" style="height:24px;vertical-align:-3px"></span></div>
   <div class="row"><span>Steps left</span><span class="big" id="steps"></span></div>
   <div class="row soft"><span id="turn"></span><span id="income"></span></div>
   <div style="display:flex;gap:8px"><button id="go">Go</button><button id="undo">Undo</button></div>
@@ -98,7 +101,7 @@ const FULL = SETTINGS.crystalWorth.length - 1;
 const BEAST = { x: 1, y: Math.floor(H / 2) - 2, w: 4, h: 4 };
 const KINDS = {
   marmot: { name: "Marmot", price: SETTINGS.marmotPrice, job: "Fetches one crystal a turn from its circle" },
-  mole:   { name: "Mole",   price: SETTINGS.molePrice,   job: `Digs up +${SETTINGS.moleGives} every turn` },
+  mole:   { name: "Mole",   price: SETTINGS.molePrice,   job: `Digs up ${SETTINGS.moleGives} every turn, anywhere` },
   silo:   { name: "Silo",   price: SETTINGS.siloPrice,   job: `Every mole touching it gives +${SETTINGS.siloBonus} more` },
 };
 
@@ -194,6 +197,24 @@ const canPlace = (x, y) => inGrid(x, y) && !inBeast(x, y) && !S.crystals.has(key
 const silosTouching = p => S.helpers.filter(h => h.kind === "silo" && touching(h, p)).length;
 const moleYield = p => SETTINGS.moleGives + SETTINGS.siloBonus * silosTouching(p);
 const inReach = (p, c) => dist(p, c) <= SETTINGS.marmotReach + .3;
+
+// What a helper would earn here each turn, and how soon that pays for it.
+function advice(kind, p) {
+  let perTurn, why;
+  if (kind === "marmot") {
+    const others = S.helpers.filter(h => h.kind === "marmot");
+    const all = [...S.crystals.values()].filter(c => inReach(p, c)), free = all.filter(c => !others.some(h => inReach(h, c))).length;
+    perTurn = Math.min(1, free / FULL) * SETTINGS.crystalWorth[FULL];
+    why = !all.length ? "No crystals in reach here." : !free ? "Another marmot already works these crystals." : `${free} crystal${free === 1 ? "" : "s"} for this marmot.`;
+  } else if (kind === "mole") { perTurn = moleYield(p); why = `+${perTurn} every turn.`; }
+  else {
+    const moles = S.helpers.filter(h => h.kind === "mole" && touching(h, p)).length;
+    perTurn = moles * SETTINGS.siloBonus;
+    why = moles ? `Touches ${moles} mole${moles === 1 ? "" : "s"}: +${perTurn} every turn.` : "No moles touch this spot yet.";
+  }
+  const turns = perTurn ? Math.ceil(KINDS[kind].price / perTurn - .01) : 0;
+  return { perTurn: Math.round(perTurn), text: why + (turns ? ` Pays for itself in ${turns} turn${turns === 1 ? "" : "s"}.` : "") };
+}
 
 function place(kind, x, y) {
   if (S.busy || S.won || S.money < KINDS[kind].price || !canPlace(x, y)) return false;
@@ -308,12 +329,13 @@ function blip(freq, seconds, volume, delay = 0) {
 for (const kind in KINDS) {
   const k = KINDS[kind], b = document.createElement("button");
   b.className = "helper"; b.id = "buy-" + kind;
-  b.innerHTML = `<canvas width="80" height="80" style="width:40px;height:40px"></canvas><span class="job"><b>${k.name}</b><br><span class="soft">${k.job}</span></span><b>${k.price}</b>`;
+  b.innerHTML = `<img src="images/${kind}.webp" alt=""><span class="job"><b>${k.name}</b><br><span class="soft">${k.job}</span></span><b class="price">${k.price}<img src="images/gem.webp" alt=""></b>`;
   b.onclick = () => { S.tool = S.tool === kind ? null : kind; b.blur(); refresh(); };
   $("helpers").append(b);
 }
 function hintText() {
   if (S.busy || S.won) return "";
+  if (S.tool && hover && canPlace(hover.x, hover.y)) return advice(S.tool, hover).text;
   if (S.tool === "marmot") return "Click a free tile. The marmot fetches the biggest crystal in its circle and runs back.";
   if (S.tool === "mole") return "Click any free tile. Next to a silo is even better.";
   if (S.tool === "silo") return "Click a free tile that touches moles, or that you will put moles around.";
@@ -376,6 +398,7 @@ canvas.addEventListener("pointerdown", e => {
 });
 canvas.addEventListener("pointermove", e => {
   const t = tileOf(e); hover = t;
+  if (S.tool) $("hint").textContent = hintText();
   if (!drag || !t || S.busy || (t.x === drag.last.x && t.y === drag.last.y)) return;
   drag.last = t;
   const back = S.route[S.route.length - 2];
@@ -391,53 +414,67 @@ addEventListener("pointercancel", () => drag = null);
 canvas.addEventListener("pointerleave", () => hover = null);
 canvas.addEventListener("contextmenu", e => e.preventDefault());
 
-// ---------- pictures ----------
+// ---------- pictures (made with an image generator, in the images folder) ----------
+const pictures = {};
+for (const name of ["player", "marmot", "marmot-running", "mole", "silo", "gem", "crystal-0", "crystal-2", "crystal-3",
+                    "behemoth-asleep", "behemoth-awake", "behemoth-belly", "ground"]) {
+  const p = pictures[name] = new Image(); p.onload = () => { if (name === "ground") fit(); }; p.src = "images/" + name + ".webp";
+}
+const ready = p => p.complete && p.naturalWidth > 0;
+// Draws a picture standing on (x, bottom), a given width in pixels. The height follows by itself.
+function stand(name, x, bottom, width, flip = false, squash = 1) {
+  const p = pictures[name]; if (!ready(p)) return;
+  const h = width * p.naturalHeight / p.naturalWidth * squash;
+  g.save(); g.translate(x, bottom); if (flip) g.scale(-1, 1); g.drawImage(p, -width / 2, -h, width, h); g.restore();
+}
+const SIZE = { marmot: 1.02, mole: 1.42, silo: 1.12 };   // how many tiles wide each helper is drawn
 let flyers = [];
 function float(p, text, big) { if (!instant) flyers.push({ text, big, x: p.x, y: p.y, at: now(), ms: 900 }); }
 function flyGem(p, ms) { if (!instant) flyers.push({ gem: true, x: p.x, y: p.y, at: now(), ms: quick ? ms / 5 : ms }); }
 const mid = v => (v + .5) * T;
 
-function gem(c, x, y, r, color = "#6fe8dc") {
-  c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r * .68, y - r * .15); c.lineTo(x, y + r); c.lineTo(x - r * .68, y - r * .15); c.closePath();
-  c.fillStyle = color; c.fill();
-  c.beginPath(); c.moveTo(x, y - r); c.lineTo(x, y + r); c.lineTo(x - r * .68, y - r * .15); c.closePath();
-  c.fillStyle = "rgba(255,255,255,.35)"; c.fill();
+function gem(x, y, r) {
+  const p = pictures.gem; if (ready(p)) { const w = 2 * r * p.naturalWidth / p.naturalHeight; g.drawImage(p, x - w / 2, y - r, w, 2 * r); }
 }
 function oval(c, x, y, rx, ry, color) { c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, 7); c.fillStyle = color; c.fill(); }
-function drawHelper(c, kind, x, y, s, dug = 0) {   // x, y is the middle; s is the tile size
-  if (kind === "marmot") {
-    oval(c, x - s * .24, y - s * .3, s * .11, s * .11, "#a8682f"); oval(c, x + s * .24, y - s * .3, s * .11, s * .11, "#a8682f");
-    oval(c, x, y, s * .38, s * .4, "#cf8d4b"); oval(c, x, y + s * .13, s * .22, s * .17, "#f1d3a6");
-    oval(c, x - s * .14, y - s * .08, s * .05, s * .06, "#221a12"); oval(c, x + s * .14, y - s * .08, s * .05, s * .06, "#221a12");
-    oval(c, x, y + s * .05, s * .06, s * .045, "#221a12");
-    c.fillStyle = "#fff"; c.fillRect(x - s * .06, y + s * .13, s * .12, s * .1);
-  } else if (kind === "mole") {
-    const up = -s * .14 * dug;
-    oval(c, x, y - s * .02 + up, s * .29, s * .34, "#6d6790"); oval(c, x, y + s * .02 + up, s * .1, s * .075, "#ff9db0");
-    oval(c, x - s * .12, y - s * .13 + up, s * .04, s * .04, "#fff"); oval(c, x + s * .12, y - s * .13 + up, s * .04, s * .04, "#fff");
-    oval(c, x, y + s * .3, s * .44, s * .17, "#8a5a3c");
-  } else {
-    c.fillStyle = "#b9c3d6"; c.fillRect(x - s * .3, y - s * .22, s * .6, s * .64);
-    c.beginPath(); c.arc(x, y - s * .2, s * .3, Math.PI, 0); c.fillStyle = "#e2604f"; c.fill();
-    gem(c, x, y + s * .12, s * .19, "#2fa79c");
-  }
-}
 function drawBeast(t) {
-  const x = BEAST.x * T, y = BEAST.y * T, w = BEAST.w * T, h = BEAST.h * T, full = Math.min(1, S.fed / SETTINGS.goal);
+  const x = (BEAST.x + BEAST.w / 2) * T, bottom = (BEAST.y + BEAST.h + .1) * T, w = T * 4.9, full = Math.min(1, S.fed / SETTINGS.goal);
   const bump = Math.max(0, 1 - (t - (S.beastBump || -1e9)) / 260) * .06;
   const shake = S.won && t - S.wokeAt < 1000 ? Math.sin(t / 18) * T * .1 : 0;
-  g.save(); g.translate(x + w / 2 + shake, y + h); g.scale(1 + bump, 1 + bump + Math.sin(t / 900) * .02); g.translate(-w / 2, -h);
-  for (const i of [.2, .4, .6, .8]) { g.beginPath(); g.moveTo(w * (i - .09), h * .24); g.lineTo(w * i, h * (Math.abs(i - .5) > .2 ? .08 : -.02)); g.lineTo(w * (i + .09), h * .24); g.fillStyle = "#f0a64a"; g.fill(); }
-  oval(g, w / 2, h * .57, w * .48, h * .42, "#5a4b8f");
-  oval(g, w / 2, h * .74, w * .3, h * .2, "#40346c");
-  g.save(); g.beginPath(); g.ellipse(w / 2, h * .74, w * .3, h * .2, 0, 0, 7); g.clip();   // the belly fills up
-  g.fillStyle = "#f0a64a"; g.fillRect(0, h * (.94 - .4 * full), w, h); g.restore();
-  for (const ex of [.33, .67]) {
-    if (S.won) { oval(g, w * ex, h * .42, w * .085, h * .085, "#ffe9a8"); oval(g, w * ex, h * .42, w * .03, h * .07, "#221a12"); }
-    else { g.beginPath(); g.arc(w * ex, h * .4, w * .07, .3, Math.PI - .3); g.lineWidth = Math.max(2, T * .12); g.strokeStyle = "#1f1838"; g.stroke(); }
+  oval(g, x, bottom - T * .15, w * .5, T * .5, "rgba(8,6,24,.45)");
+  g.save(); g.translate(x + shake, bottom); g.scale(1 + bump, 1 + bump + Math.sin(t / 900) * .015);
+  if (S.won) {
+    const glow = g.createRadialGradient(0, -w * .5, 0, 0, -w * .5, w); glow.addColorStop(0, "rgba(255,200,90,.4)"); glow.addColorStop(1, "rgba(255,200,90,0)");
+    g.fillStyle = glow; g.fillRect(-w, -w * 1.5, w * 2, w * 2);
+  }
+  stand(S.won ? "behemoth-awake" : "behemoth-asleep", 0, 0, w);
+  if (!S.won && full > 0) {   // the belly fills up as you feed it
+    const level = w * (.07 + .53 * full);
+    g.beginPath(); g.rect(-w / 2, -level, w, level); g.clip(); stand("behemoth-belly", 0, 0, w);
   }
   g.restore();
-  if (!S.won) { const z = (t / 2400) % 1; g.globalAlpha = 1 - z; label("z", x + w * .95, y - z * T, T * .9, "#aaa3c4"); g.globalAlpha = 1; }
+  if (!S.won) { const z = (t / 2400) % 1; g.globalAlpha = 1 - z; label("z", x + w * .42, bottom - w * (.95 + z * .2), T * .9, "#cfc8ff"); g.globalAlpha = 1; }
+}
+function drawCrystal(c, t) {
+  const x = mid(c.x), bottom = mid(c.y) + T * .48, stage = Math.round(3 * c.grown / FULL);
+  if (stage === 3) { oval(g, x, mid(c.y), T * .72, T * .66, `rgba(60,240,220,${.16 + .06 * Math.sin(t / 700 + c.x)})`); stand("crystal-3", x, bottom, T * 1.14); }
+  else if (stage === 2) stand("crystal-2", x, bottom, T * .94);
+  else { stand("crystal-0", x, bottom, T * .74); if (stage === 1) gem(x, bottom - T * .4, T * .24); }
+}
+function drawPlacedHelper(h, t) {
+  const pop = 1 + Math.max(0, 1 - (t - h.born) / 200) * .4;
+  let x = h.x, y = h.y;
+  if (h.kind === "marmot") oval(g, mid(x), mid(y) + T * .34, T * .46, T * .2, "#120e26");
+  if (h.run) {
+    const r = h.run, k = r.a + (r.b - r.a) * Math.min(1, (t - r.at) / r.ms); x += (r.c.x - x) * k; y += (r.c.y - y) * k;
+    const left = (r.c.x < h.x) !== r.holding;
+    stand("marmot-running", mid(x), mid(y) + T * .4 - Math.abs(Math.sin(t / 50)) * T * .15, T * 1.35, left);
+    if (r.holding) gem(mid(x), mid(y) - T * .75, T * .4);
+    return;
+  }
+  const dig = h.dug ? Math.max(0, 1 - (t - h.dug) / 300) : 0;
+  oval(g, mid(x), mid(y) + T * .4, T * .5, T * .16, "rgba(8,6,24,.4)");
+  stand(h.kind, mid(x), mid(y) + T * .48, T * SIZE[h.kind] * pop, false, 1 + dig * .18);
 }
 function label(text, x, y, size, color) {
   g.font = `700 ${Math.round(size)}px "Segoe UI", system-ui, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
@@ -452,29 +489,23 @@ function drawYou(t) {
   let { x, y } = S.you;
   if (S.walk) { const k = Math.min(1, (t - S.walk.at) / S.walk.ms); x = S.walk.from.x + (x - S.walk.from.x) * k; y = S.walk.from.y + (y - S.walk.from.y) * k; if (k >= 1) S.walk = null; }
   const px = mid(x), py = mid(y) - (S.walk ? Math.abs(Math.sin(t / 45)) * T * .12 : 0);
+  if (S.walk && S.walk.from.x !== S.you.x) S.faceLeft = S.you.x < S.walk.from.x;
+  oval(g, px, mid(y) + T * .4, T * .38, T * .13, "rgba(8,6,24,.5)");
+  stand("player", px, py + T * .46, T * 1.08, S.faceLeft);
   // The stack: ten gems high, then it grows wider.
   const high = 10, columns = Math.ceil(S.carried.length / high);
   S.carried.forEach((n, i) => {
     const col = Math.floor(i / high), row = i % high;
-    gem(g, px + (col - (columns - 1) / 2) * T * .5 + Math.sin(t / 260 + row * .5) * row * T * .012, py - T * .62 - row * T * .3, T * (.22 + .035 * n));
+    gem(px + (col - (columns - 1) / 2) * T * .5 + Math.sin(t / 260 + row * .5) * row * T * .012, py - T * 1.2 - row * T * .3, T * (.26 + .035 * n));
   });
-  oval(g, px, py + T * .42, T * .34, T * .1, "rgba(0,0,0,.35)");
-  oval(g, px, py + T * .14, T * .29, T * .32, "#ff7b6b"); oval(g, px, py - T * .22, T * .25, T * .25, "#ffe0c2");
-  oval(g, px - T * .08, py - T * .22, T * .035, T * .05, "#221a12"); oval(g, px + T * .09, py - T * .22, T * .035, T * .05, "#221a12");
   if (S.carried.length) label(S.carried.reduce((a, b) => a + b, 0), px + T * 1.15 + columns * T * .15, py, T * .85, "#7ff0e0");
 }
 function previewHelper() {
   const p = hover, ok = canPlace(p.x, p.y);
-  if (ok && S.tool === "marmot") {
-    const n = [...S.crystals.values()].filter(c => inReach(p, c)).length;
-    reachCircle(p); label(n + (n === 1 ? " crystal" : " crystals"), mid(p.x), mid(p.y) - T * 1.1, T * .8, "#fff");
-  } else if (ok && S.tool === "mole") label("+" + moleYield(p) + " a turn", mid(p.x), mid(p.y) - T * 1.1, T * .8, "#fff");
-  else if (ok) {
-    const moles = S.helpers.filter(h => h.kind === "mole" && touching(h, p));
-    g.fillStyle = "rgba(127,240,224,.13)"; g.fillRect((p.x - 1) * T, (p.y - 1) * T, T * 3, T * 3);
-    label("+" + moles.length * SETTINGS.siloBonus + " a turn", mid(p.x), mid(p.y) - T * 1.1, T * .8, "#fff");
-  }
-  g.globalAlpha = ok ? .75 : .25; drawHelper(g, S.tool, mid(p.x), mid(p.y), T); g.globalAlpha = 1;
+  if (ok && S.tool === "marmot") reachCircle(p);
+  if (ok && S.tool === "silo") { g.fillStyle = "rgba(127,240,224,.16)"; g.fillRect((p.x - 1) * T, (p.y - 1) * T, T * 3, T * 3); }
+  g.globalAlpha = ok ? .8 : .3; stand(S.tool, mid(p.x), mid(p.y) + T * .48, T * SIZE[S.tool]); g.globalAlpha = 1;
+  if (ok) label("+" + advice(S.tool, p).perTurn + " a turn", mid(p.x), mid(p.y) - T * 1.4, T * .85, "#ffe08a");
 }
 function reachCircle(p) {
   g.beginPath(); g.arc(mid(p.x), mid(p.y), (SETTINGS.marmotReach + .5) * T, 0, 7);
@@ -482,7 +513,7 @@ function reachCircle(p) {
 }
 function draw() {
   const t = now();
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { g.fillStyle = (x + y) % 2 ? "#262138" : "#2a253e"; g.fillRect(x * T, y * T, T, T); }
+  g.drawImage(floor, 0, 0, W * T, H * T);
 
   const planning = !S.busy && !S.won;
   if (S.tool === "marmot") for (const h of S.helpers) if (h.kind === "marmot") reachCircle(h);
@@ -491,22 +522,12 @@ function draw() {
   if (planning && hover && !S.tool && !drag) trail(routeEnd(), extension(hover), "rgba(255,255,255,.2)");
   trail(S.you, S.route, "rgba(255,123,107,.75)");
 
-  for (const c of S.crystals.values()) {
-    const size = [.09, .2, .32, .48][Math.round(3 * c.grown / FULL)], x = mid(c.x), y = mid(c.y);
-    if (c.grown === FULL) oval(g, x, y, T * .5, T * .5, `rgba(111,232,220,${.13 + .05 * Math.sin(t / 700 + c.x)})`);
-    gem(g, x, y, T * size, c.grown === FULL ? "#6fe8dc" : "#3f9d98");
-  }
-  drawBeast(t);
-  for (const h of S.helpers) {
-    let x = h.x, y = h.y;
-    if (h.kind === "marmot") oval(g, mid(x), mid(y) + T * .25, T * .45, T * .22, "#15111f");
-    if (h.run) { const r = h.run, k = r.a + (r.b - r.a) * Math.min(1, (t - r.at) / r.ms); x += (r.c.x - x) * k; y += (r.c.y - y) * k; }
-    const pop = 1 + Math.max(0, 1 - (t - h.born) / 200) * .5;
-    drawHelper(g, h.kind, mid(x), mid(y), T * pop, h.dug ? Math.max(0, 1 - (t - h.dug) / 300) : 0);
-    if (h.run && h.run.holding) gem(g, mid(x), mid(y) - T * .6, T * .35);
-  }
+  // Draw from back to front, so that things nearer the bottom stand in front.
+  const things = [{ y: BEAST.y + BEAST.h - 1, draw: () => drawBeast(t) }, { y: S.you.y + .1, draw: () => drawYou(t) }];
+  for (const c of S.crystals.values()) things.push({ y: c.y, draw: () => drawCrystal(c, t) });
+  for (const h of S.helpers) things.push({ y: h.run ? Math.max(h.y, h.run.c.y) + .05 : h.y, draw: () => drawPlacedHelper(h, t) });
+  things.sort((a, b) => a.y - b.y).forEach(o => o.draw());
   if (planning && S.route.length) { const e = routeEnd(); g.lineWidth = 2; g.strokeStyle = "#ff7b6b"; g.strokeRect(e.x * T + 1, e.y * T + 1, T - 2, T - 2); }
-  drawYou(t);
   if (planning && hover) {
     if (S.tool) previewHelper();
     else if (stepsLeft()) label(stepsLeft() - extension(hover).length, mid(hover.x), mid(hover.y) - T * 1.1, T * .8, "#fff");
@@ -515,19 +536,25 @@ function draw() {
   flyers = flyers.filter(f => t - f.at < f.ms);
   for (const f of flyers) {
     const k = (t - f.at) / f.ms;
-    if (f.gem) { const bx = BEAST.x + 1.5, by = BEAST.y + 1.5; gem(g, mid(f.x + (bx - f.x) * k), mid(f.y + (by - f.y) * k) - Math.sin(k * Math.PI) * T * 1.5, T * .32); }
+    if (f.gem) { const bx = BEAST.x + 1.5, by = BEAST.y + 1.5; gem(mid(f.x + (bx - f.x) * k), mid(f.y + (by - f.y) * k) - Math.sin(k * Math.PI) * T * 1.5, T * .42); }
     else { g.globalAlpha = 1 - k * k; label(f.text, mid(f.x), mid(f.y) - T * (.8 + k * 1.3), T * (f.big ? 1.6 : .85), "#ffe08a"); g.globalAlpha = 1; }
   }
   requestAnimationFrame(draw);
 }
+const floor = document.createElement("canvas");
 function fit() {
   const box = $("field").getBoundingClientRect(), dpr = devicePixelRatio || 1;
   T = Math.max(8, Math.floor(Math.min(box.width / W, box.height / H)));
   canvas.width = W * T * dpr; canvas.height = H * T * dpr; canvas.style.width = W * T + "px"; canvas.style.height = H * T + "px";
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.imageSmoothingQuality = "high";
+  // The ground and its faint tiles only need painting once.
+  floor.width = canvas.width; floor.height = canvas.height;
+  const f = floor.getContext("2d"); f.scale(dpr, dpr); f.fillStyle = "#29264b"; f.fillRect(0, 0, W * T, H * T);
+  if (ready(pictures.ground)) f.drawImage(pictures.ground, 0, 0, W * T, H * T);
+  f.fillStyle = "rgba(190,190,255,.045)";
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if ((x + y) % 2) f.fillRect(x * T, y * T, T, T);
 }
 addEventListener("resize", fit);
-for (const kind in KINDS) drawHelper($("buy-" + kind).querySelector("canvas").getContext("2d"), kind, 40, 40, 76);
 
 fit(); newGame(1); requestAnimationFrame(draw);
 </script>
